@@ -1,0 +1,127 @@
+{
+  "3107543364": {
+    "initial_total_glory": 19832,
+    "initial_weekly_glory": 19832,
+    "started_at": 1795906595.9735315,
+    "history": [
+      {
+        "t": 1795906595,
+        "time": "01:56",
+        "total_glory": 19832,
+        "weekly_glory": 19832,
+        "weekly_gained": 0,
+        "total_gained": 0
+      },
+      {
+        "t": 1795906809,
+        "time": "02:00",
+        "total_glory": 19832,
+        "weekly_glory": 19832,
+        "weekly_gained": 0,
+        "total_gained": 0
+      },
+      {
+        "t": 1795906855,
+        "time": "02:00",
+        "total_glory": 19832,
+        "weekly_glory": 19832,
+        "weekly_gained": 0,
+        "total_gained": 0
+      },
+      {
+        "t": 1795906959,
+        "time": "02:02",
+        "total_glory": 19832,
+        "weekly_glory": 19832,
+        "weekly_gained": 0,
+        "total_gained": 0
+      },
+      {
+        "t": 1795907009,
+        "time": "02:03",
+        "total_glory": 19832,
+        "weekly_glory": 19832,
+        "weekly_gained": 0,
+        "total_gained": 0
+      },
+      {
+        "t": 1795907325,
+        "time": "02:08",
+        "total_glory": 19832,
+        "weekly_glory": 19832,
+        "weekly_gained": 0,
+        "total_gained": 0
+      },
+      {
+        "t": 1795907336,
+        "time": "02:08",
+        "total_glory": 20260,
+        "weekly_glory": 20260,
+        "weekly_gained": 428,
+        "total_gained": 428
+      },
+      {
+        "t": 1795907347,
+        "time": "02:09",
+        "total_glory": 20628,
+        "weekly_glory": 20628,
+        "weekly_gained": 796,
+        "total_gained": 796
+      },
+      {
+        "t": 1795907414,
+        "time": "02:10",
+        "total_glory": 20628,
+        "weekly_glory": 20628,
+        "weekly_gained": 796,
+        "total_gained": 796
+      },
+      {
+        "t": 1795907460,
+        "time": "02:11",
+        "total_glory": 20628,
+        "weekly_glory": 20628,
+        "weekly_gained": 796,
+        "total_gained": 796
+      },
+      {
+        "t": 1795907506,
+        "time": "02:11",
+        "total_glory": 20628,
+        "weekly_glory": 20628,
+        "weekly_gained": 796,
+        "total_gained": 796
+      },
+      {
+        "t": 1795907552,
+        "time": "02:12",
+        "total_glory": 20628,
+        "weekly_glory": 20628,
+        "weekly_gained": 796,
+        "total_gained": 796
+      },
+      {
+        "t": 1795907614,
+        "time": "02:13",
+        "total_glory": 20628,
+        "weekly_glory": 20628,
+        "weekly_gained": 796,
+        "total_gained": 796
+      }
+    ],
+    "last_info": {
+      "clan_id": "3107543364",
+      "clan_name": "\u09ad\u09a8\u09cd\u09a1\u3164\u3006\u3164C\u026a\u1d1b\u10e7",
+      "captain_uid": 3020431227,
+      "level": 1,
+      "capacity": 20,
+      "member_count": 19,
+      "slogan": "Welcome!",
+      "region": "BD",
+      "honor_points": 202648,
+      "total_glory": 20628,
+      "weekly_glory": 20628,
+      "next_reward_at": 1795989600
+    }
+  }
+}
