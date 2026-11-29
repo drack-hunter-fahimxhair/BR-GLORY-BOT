@@ -1,0 +1,31 @@
+{
+  "3107543364": {
+    "initial_total_glory": 23250,
+    "initial_weekly_glory": 23250,
+    "started_at": 1795989444.7012668,
+    "history": [
+      {
+        "t": 1795989444,
+        "time": "00:57",
+        "total_glory": 23250,
+        "weekly_glory": 23250,
+        "weekly_gained": 0,
+        "total_gained": 0
+      }
+    ],
+    "last_info": {
+      "clan_id": "3107543364",
+      "clan_name": "\u09ad\u09a8\u09cd\u09a1\u3164\u3006\u3164C\u026a\u1d1b\u10e7",
+      "captain_uid": 3020431227,
+      "level": 1,
+      "capacity": 20,
+      "member_count": 11,
+      "slogan": "Welcome!",
+      "region": "BD",
+      "honor_points": 202648,
+      "total_glory": 23250,
+      "weekly_glory": 23250,
+      "next_reward_at": 1795989600
+    }
+  }
+}
