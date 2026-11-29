@@ -5,6 +5,7 @@
 import sys, asyncio, httpx, random, json, socket, struct, time, os, uuid
 import itertools, secrets, traceback, base64, collections, math
 import requests, hmac, string, hashlib
+import ff_account
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple, Any
 
@@ -1557,13 +1558,20 @@ async def EncRypTMajoRLoGin(open_id: str, access_token: str, version: str, plat_
 
 async def get_payload(access_token, open_id, platform, version,
                       lang_code="en", region="ID", uid_hint=None):
-    enc = await EncRypTMajoRLoGin(str(open_id), str(access_token), str(version), str(platform))
-    return enc, enc
+    return await ff_account.get_payload(
+        access_token, open_id, platform, version,
+        lang_code=lang_code, region=region
+    )
 
 
 async def build_majorlogin_payload(open_id, access_token, platform, client_version, dev, region="BD"):
     try:
-        return await EncRypTMajoRLoGin(str(open_id), str(access_token), str(client_version), str(platform))
+        ml, _ = await ff_account.get_payload(
+            access_token, open_id, platform, client_version,
+            lang_code=REGION_LANG.get(str(region).upper(), "en"),
+            region=region
+        )
+        return ml
     except Exception as e:
         print_error(f"build_majorlogin_payload: {e}")
         return None

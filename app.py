@@ -55,7 +55,7 @@ import StartMatch_pb2
 import reqClan_pb2
 import infoClan_pb2
 from message_ids import MESSAGE_ID_TO_NAME
-from guest_generator import AccountGenerator, build_login_and_data_payloads
+import ff_account
 
 # ==================== CONFIGURATION ====================
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -1340,10 +1340,8 @@ def _extract_raw_key_iv(resp_bytes: bytes, offset: int = 0) -> Tuple[bytes, byte
 
 async def get_payload(access_token: str, open_id: str, platform: Any, version: str,
                       lang_code="en", region="BD", uid_hint: Optional[str] = None) -> Tuple[bytes, bytes]:
-    dev = _get_device_for_uid(str(uid_hint or open_id))
-    return build_login_and_data_payloads(
-        access_token, open_id, platform, version, lang_code=lang_code, region=region,
-        client_ip=dev.get("client_ip"), device_id=dev.get("unique_device_id")
+    return await ff_account.get_payload(
+        access_token, open_id, platform, version, lang_code=lang_code, region=region
     )
 
 
@@ -1542,11 +1540,10 @@ async def process_account_uid_pass(uid: str, password: str, region_override: Opt
             if not (open_id and access_token):
                 return None
 
-            # 2. Persistent Device + MajorLogin & GetLoginData Payloads
-            dev = _get_device_for_uid(str(uid))
-            major_payload, login_payload = build_login_and_data_payloads(
-                access_token, open_id, platform, app_version, region=region,
-                client_ip=dev.get("client_ip"), device_id=dev.get("unique_device_id")
+            # 2. MajorLogin & GetLoginData Payloads (via ff_account)
+            lang_code = REGION_LANG.get(region, "en")
+            major_payload, login_payload = await ff_account.get_payload(
+                access_token, open_id, platform, app_version, lang_code=lang_code, region=region
             )
             res_json = await gl_major_login(major_payload, login_url, release_v)
             if res_json == "BANNED":
@@ -1975,27 +1972,74 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
         bot_state.log(s, "info")
 
     try:
-        _prog(f"🚀 [MAHIR GENERATOR] Initializing Active Guest Generation ({count} bots, Region: {region})...")
+        _prog(f"🚀 [FF_ACCOUNT] Initializing Guest Generation ({count} bots, Region: {region})...")
         bot_state.create_meta["step"] = 2
         bot_state.create_meta["stage_text"] = f"Generating accounts · 0 of {count}"
-        loop = asyncio.get_running_loop()
 
-        # Generate accounts via AccountGenerator in executor (Active mode: Level 2, 48 EXP)
-        accounts = await loop.run_in_executor(
-            None,
-            lambda: AccountGenerator.generate_batch(
-                count=count,
+        accounts = []
+        for idx in range(1, count + 1):
+            _prog(f"⌛ [Account {idx}/{count}] Creating guest account ({password_prefix}_)...")
+            acc = await ff_account.create_single_account(
+                name_prefix=f"{password_prefix}_",
+                guild_id=str(clan_id),
                 region=region,
-                prefix="MAHIR",
-                active_mode=True,
-                callback=_prog
             )
-        )
+            if not acc:
+                _prog(f"⚠️ [Account {idx}/{count}] Generation failed, retrying...")
+                await asyncio.sleep(1.0)
+                acc = await ff_account.create_single_account(
+                    name_prefix=f"{password_prefix}_",
+                    guild_id=str(clan_id),
+                    region=region,
+                )
+
+            if acc:
+                uid_val = str(acc.get("bot_uid") or acc.get("uid") or "")
+                acc_id_val = str(acc.get("account_id") or uid_val)
+                nick_val = str(acc.get("nickname") or acc.get("name") or f"{password_prefix}_{idx}")
+                norm_acc = {
+                    "uid": uid_val,
+                    "password": str(acc.get("password") or ""),
+                    "account_id": acc_id_val,
+                    "name": nick_val,
+                    "nickname": nick_val,
+                    "jwt_token": str(acc.get("jwt_token") or ""),
+                    "region": str(acc.get("region") or region).upper(),
+                    "level": 2,
+                    "exp": 48,
+                }
+                accounts.append(norm_acc)
+                bot_state.create_meta["done"] = len(accounts)
+                bot_state.create_meta["stage_text"] = f"Generating accounts · {len(accounts)} of {count}"
+                _prog(f"✅ [Account {idx}/{count}] Created: {nick_val} | UID: {uid_val}")
+            else:
+                _prog(f"❌ [Account {idx}/{count}] Failed after retry.")
 
         if not accounts:
             _prog("❌ Account generation failed. Please try again.")
             bot_state.create_meta["active"] = False
             return []
+
+        # accounts.json-এ সেভ করা
+        existing_accs = []
+        if os.path.exists(ACCOUNTS_FILE):
+            try:
+                with open(ACCOUNTS_FILE, "r", encoding="utf-8") as f:
+                    c = json.load(f)
+                    if isinstance(c, list):
+                        existing_accs = c
+            except Exception:
+                existing_accs = []
+        existing_uids = {str(x.get("uid")) for x in existing_accs}
+        for a in accounts:
+            if a["uid"] not in existing_uids:
+                existing_accs.append(a)
+                existing_uids.add(a["uid"])
+        try:
+            with open(ACCOUNTS_FILE, "w", encoding="utf-8") as f:
+                json.dump(existing_accs, f, indent=2)
+        except Exception:
+            pass
 
         bot_state.create_meta["done"] = len(accounts)
         bot_state.create_meta["step"] = 3
