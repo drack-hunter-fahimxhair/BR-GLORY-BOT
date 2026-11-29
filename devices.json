@@ -2464,5 +2464,57 @@
     "memory": 3702,
     "processor_details": "ARMv7 VFPv3 NEON | 2002 | 8",
     "client_ip": "103.14.204.9"
+  },
+  "8510839387": {
+    "unique_device_id": "Google|8e3d8f96-5f3e-4a89-82d4-1e702fbfab2e",
+    "brand": "OnePlus",
+    "model": "CPH2451",
+    "gpu_renderer": "Adreno (TM) 740",
+    "system_software": "Android OS 13 / API-33",
+    "screen_width": 2340,
+    "screen_height": 1080,
+    "screen_dpi": "410",
+    "memory": 6400,
+    "processor_details": "ARM64 FP ASIMD AES | 3100 | 8",
+    "client_ip": "103.14.233.182"
+  },
+  "8510839661": {
+    "unique_device_id": "Google|11c5d622-a512-45b7-8a70-fbacaefc06c9",
+    "brand": "Samsung",
+    "model": "SM-G998B",
+    "gpu_renderer": "Adreno (TM) 660",
+    "system_software": "Android OS 12 / API-31",
+    "screen_width": 2400,
+    "screen_height": 1080,
+    "screen_dpi": "400",
+    "memory": 5602,
+    "processor_details": "ARM64 FP ASIMD AES | 2840 | 8",
+    "client_ip": "202.140.219.77"
+  },
+  "8510841521": {
+    "unique_device_id": "Google|68ef8d1a-ea74-4165-9d87-83f1b89c6076",
+    "brand": "Samsung",
+    "model": "SM-G998B",
+    "gpu_renderer": "Adreno (TM) 660",
+    "system_software": "Android OS 12 / API-31",
+    "screen_width": 2400,
+    "screen_height": 1080,
+    "screen_dpi": "400",
+    "memory": 5602,
+    "processor_details": "ARM64 FP ASIMD AES | 2840 | 8",
+    "client_ip": "202.135.227.212"
+  },
+  "8510840548": {
+    "unique_device_id": "Google|8866f76a-85fb-4ae9-bddd-fda3051694a3",
+    "brand": "Poco",
+    "model": "M2102J20SG",
+    "gpu_renderer": "Adreno (TM) 660",
+    "system_software": "Android OS 13 / API-33",
+    "screen_width": 2400,
+    "screen_height": 1080,
+    "screen_dpi": "395",
+    "memory": 5602,
+    "processor_details": "ARM64 FP ASIMD AES | 2960 | 8",
+    "client_ip": "110.234.44.202"
   }
 }

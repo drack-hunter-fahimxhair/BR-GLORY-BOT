@@ -1966,24 +1966,26 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
         bot_state.create_meta["stage_text"] = f"Generating accounts · 0 of {count}"
 
         accounts = []
-        attempt = 0
-        max_attempts = max(20, count * 10)
-        while len(accounts) < count and attempt < max_attempts:
-            attempt += 1
-            slot_num = len(accounts) + 1
-            _prog(f"⌛ [Account {slot_num}/{count}] Creating guest account ({password_prefix}_ | Attempt #{attempt})...")
+        for idx in range(1, count + 1):
+            _prog(f"⌛ [Account {idx}/{count}] Creating guest account ({password_prefix}_)...")
             acc = await ff_account.create_single_account(
                 name_prefix=f"{password_prefix}_",
                 guild_id=str(clan_id),
                 region=region,
             )
+            if not acc:
+                _prog(f"⚠️ [Account {idx}/{count}] Generation failed, retrying...")
+                await asyncio.sleep(1.0)
+                acc = await ff_account.create_single_account(
+                    name_prefix=f"{password_prefix}_",
+                    guild_id=str(clan_id),
+                    region=region,
+                )
 
             if acc:
                 uid_val = str(acc.get("bot_uid") or acc.get("uid") or "")
-                if not uid_val or any(x["uid"] == uid_val for x in accounts):
-                    continue
                 acc_id_val = str(acc.get("account_id") or uid_val)
-                nick_val = str(acc.get("nickname") or acc.get("name") or f"{password_prefix}_{slot_num}")
+                nick_val = str(acc.get("nickname") or acc.get("name") or f"{password_prefix}_{idx}")
                 norm_acc = {
                     "uid": uid_val,
                     "password": str(acc.get("password") or ""),
@@ -1998,10 +2000,9 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
                 accounts.append(norm_acc)
                 bot_state.create_meta["done"] = len(accounts)
                 bot_state.create_meta["stage_text"] = f"Generating accounts · {len(accounts)} of {count}"
-                _prog(f"✅ [Account {len(accounts)}/{count}] Created: {nick_val} | UID: {uid_val}")
+                _prog(f"✅ [Account {idx}/{count}] Created: {nick_val} | UID: {uid_val}")
             else:
-                _prog(f"⚠️ [Account {slot_num}/{count}] Generation failed, retrying in 1.5s...")
-                await asyncio.sleep(1.5)
+                _prog(f"❌ [Account {idx}/{count}] Failed after retry.")
 
         if not accounts:
             _prog("❌ Account generation failed. Please try again.")
