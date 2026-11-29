@@ -2,14 +2,22 @@
   "admin": {
     "password": "72e5da585af8b7ec0849666d708925be867c0572b17356c33d9f65030f908cd9",
     "is_admin": true,
-    "credits": 999999,
-    "guilds": [],
+    "credits": 999995,
+    "guilds": [
+      {
+        "guild_id": "3107543364",
+        "clan_id": "3107543364",
+        "count": 4,
+        "region": "BD",
+        "at": 1795967938.565264
+      }
+    ],
     "created": 1795903461.504002
   },
   "mahir": {
     "password": "8f7b208e8686c5992eaf60b7ac073bbcc9a371bc6d10e0383d4fdbd2f4e42b96",
     "is_admin": false,
-    "credits": 99999999983,
+    "credits": 99999999979,
     "guilds": [
       {
         "guild_id": "3107543364",
@@ -73,6 +81,13 @@
         "count": 4,
         "region": "BD",
         "at": 1795913855.4029906
+      },
+      {
+        "guild_id": "MAHIR",
+        "clan_id": "MAHIR",
+        "count": 4,
+        "region": "BD",
+        "at": 1795954998.118964
       }
     ],
     "created": 1795903461.5093882

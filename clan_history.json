@@ -115,6 +115,14 @@
         "weekly_glory": 20628,
         "weekly_gained": 796,
         "total_gained": 796
+      },
+      {
+        "t": 1795968004,
+        "time": "19:00",
+        "total_glory": 23250,
+        "weekly_glory": 23250,
+        "weekly_gained": 3418,
+        "total_gained": 3418
       }
     ],
     "last_info": {
@@ -123,12 +131,12 @@
       "captain_uid": 3020431227,
       "level": 1,
       "capacity": 20,
-      "member_count": 19,
+      "member_count": 13,
       "slogan": "Welcome!",
       "region": "BD",
       "honor_points": 202648,
-      "total_glory": 20628,
-      "weekly_glory": 20628,
+      "total_glory": 23250,
+      "weekly_glory": 23250,
       "next_reward_at": 1795989600
     }
   }

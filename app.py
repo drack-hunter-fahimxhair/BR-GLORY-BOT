@@ -93,6 +93,56 @@ NEW_MATCH_DELAY = 2.0
 MAX_MATCH_DURATION = 1500
 MATCH_IDLE_TIMEOUT = 30.0
 
+START_MATCH_INTERVAL    = 1.0
+NEW_MATCH_DELAY         = 2.0
+OFFLINE_CYCLE_DELAY     = 4.0     # ম্যাচ শেষ হলে সব বট একসাথে যত সেকেন্ড OFFLINE থাকবে
+SQUAD_FINISH_SYNC_TIMEOUT = 25.0  # সব বট একসাথে ম্যাচ শেষ করার সর্বোচ্চ অপেক্ষা
+MAX_CONCURRENT_MATCHES  = 1       # একবারে ১টি ম্যাচ শেষ হওয়ার পর পরের ম্যাচ
+MAX_MATCH_DURATION      = 1500
+MATCH_IDLE_TIMEOUT      = 35.0    # main.py-এর মতো (সার্ভার সাইলেন্ট থাকলে ম্যাচ শেষ ধরবে)
+
+# ==================== MOVEMENT, CUSTOM CYCLE & GLORY CONFIG (from main.py) ====================
+AUTO_MOVE_ENABLED          = True
+AUTO_MOVE_START_DELAY      = 2.0
+AUTO_MOVE_SPAWN_TIMEOUT    = 18.0
+AUTO_MOVE_LAND_TIMEOUT     = 35.0   # BR প্লেন/প্যারাসুট থেকে মাটিতে নামা পর্যন্ত অপেক্ষা
+AUTO_MOVE_TICK_INTERVAL    = 0.1
+AUTO_MOVE_WALK_SPEED       = 352
+AUTO_MOVE_RUN_SPEED        = 546
+AUTO_MOVE_RESYNC_DISTANCE  = 2500
+AUTO_MOVE_PIGGYBACK_ACK    = True
+AUTO_MOVE_MSG_KEYS         = list(range(0x64, 0x6E))
+AUTO_MOVE_DEFAULT_RTT      = 120
+
+GLORY_BOOST_ENABLED        = True
+GLORY_TICK_INTERVAL        = 0.05
+GLORY_ACTION_EVERY         = 0.5
+GLORY_PING_EVERY           = 0.5
+GLORY_MSG_KEYS             = list(range(0x64, 0x6E))
+
+CUSTOM_CYCLE_ENABLED       = True
+CUSTOM_CYCLE_STEPS         = [
+    ("run_1",         4.0),   # ৪.০ সেকেন্ড সোজা দৌড়াবে
+    ("crouch_walk",   0.8),   # ০.৮ সেকেন্ড বসে সামনের দিকে হাঁটবে
+    ("run_2",         0.5),   # ০.৫ সেকেন্ড আবার দৌড়াবে
+    ("jump",          0.4),   # ০.৪ সেকেন্ড লাফ দেবে
+    ("rotate_screen", 0.6),   # ০.৬ সেকেন্ড স্ক্রিন ঘোরাবে
+    ("walk",          0.8),   # ০.৮ সেকেন্ড আবার হাঁটবে
+    ("idle",          0.8),   # ০.৮ সেকেন্ড একটু থেমে থাকবে
+]
+CROUCH_WALK_SPEED          = 180
+JUMP_MOVE_SPEED            = 420
+SCREEN_ROTATE_DEG_PER_SEC  = 180.0
+CUSTOM_CYCLE_TICK_INTERVAL = 0.05
+CUSTOM_CYCLE_LOG_STEPS     = True
+
+PLAYER_STATE_MAP = {"idle": 0, "walk": 1, "run": 1, "sprint": 1, "jump": 2, "crouch": 3, "prone": 4}
+MOVE_STATE_MAP   = {"idle": 0, "walk": 1, "run": 2, "sprint": 3, "jump": 4, "crouch": 1, "prone": 1}
+
+HOMER_SKILL_ENABLED        = True
+HOMER_SKILL_ID             = 5506
+HOMER_SKILL_COOLDOWN       = 90.0
+
 TEAM_PEER_WAIT_TIMEOUT = 25.0
 TEAM_CREATE_WAIT = 1.0
 TEAM_INVITE_CYCLE_WAIT = 1.0
@@ -3118,6 +3168,11 @@ async def main():
     print_info(f"Live Console     : http://localhost:{WEB_PORT}/index")
     print_info(f"Admin Panel      : http://localhost:{WEB_PORT}/admin-panel")
 
+    # স্টার্টআপে পুরনো token_cache.json ক্লিয়ার করা
+    _save_token_cache({})
+    br_engine._token_cache_memo = {}
+    br_engine._token_cache_memo_time = 0.0
+
     # Autoload active squad files
     existing_teams = load_all_team_files()
     if existing_teams:
@@ -3170,12 +3225,6 @@ async def main():
                         "iv_i": iv_val,
                         "server_time": st_val,
                     }
-                    _existing_c = br_engine.cache_get(uid) or cache_get(uid)
-                    if not cached_entry.get("access_token") and isinstance(_existing_c, dict) and _existing_c.get("access_token"):
-                        cached_entry["access_token"] = _existing_c["access_token"]
-                    if tok_val and cached_entry.get("access_token"):
-                        cache_set(uid, cached_entry)
-                        br_engine.cache_set(uid, cached_entry)
                     bot_state.register_account(
                         uid=str(cached_entry["account_id"]),
                         nickname=cached_entry["nickname"],
