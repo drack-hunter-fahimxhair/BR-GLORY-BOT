@@ -55,7 +55,7 @@ import StartMatch_pb2
 import reqClan_pb2
 import infoClan_pb2
 from message_ids import MESSAGE_ID_TO_NAME
-import ff_account
+from guest_generator import AccountGenerator, build_login_and_data_payloads
 
 # ==================== CONFIGURATION ====================
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -79,7 +79,7 @@ os.makedirs(TEMPLATES_DIR, exist_ok=True)
 os.makedirs(ASSETS_DIR, exist_ok=True)
 
 TOKEN_CACHE_TTL = 3600
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "MAHIR GLORY PRO")
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "MAHIR")
 
 # Battle Royale Configuration (Strictly BR Mode)
 BR_MODE_ID = 1
@@ -92,56 +92,6 @@ START_MATCH_INTERVAL = 3.0
 NEW_MATCH_DELAY = 2.0
 MAX_MATCH_DURATION = 1500
 MATCH_IDLE_TIMEOUT = 30.0
-
-START_MATCH_INTERVAL    = 1.0
-NEW_MATCH_DELAY         = 2.0
-OFFLINE_CYCLE_DELAY     = 4.0     # ম্যাচ শেষ হলে সব বট একসাথে যত সেকেন্ড OFFLINE থাকবে
-SQUAD_FINISH_SYNC_TIMEOUT = 25.0  # সব বট একসাথে ম্যাচ শেষ করার সর্বোচ্চ অপেক্ষা
-MAX_CONCURRENT_MATCHES  = 1       # একবারে ১টি ম্যাচ শেষ হওয়ার পর পরের ম্যাচ
-MAX_MATCH_DURATION      = 1500
-MATCH_IDLE_TIMEOUT      = 35.0    # main.py-এর মতো (সার্ভার সাইলেন্ট থাকলে ম্যাচ শেষ ধরবে)
-
-# ==================== MOVEMENT, CUSTOM CYCLE & GLORY CONFIG (from main.py) ====================
-AUTO_MOVE_ENABLED          = True
-AUTO_MOVE_START_DELAY      = 2.0
-AUTO_MOVE_SPAWN_TIMEOUT    = 18.0
-AUTO_MOVE_LAND_TIMEOUT     = 35.0   # BR প্লেন/প্যারাসুট থেকে মাটিতে নামা পর্যন্ত অপেক্ষা
-AUTO_MOVE_TICK_INTERVAL    = 0.1
-AUTO_MOVE_WALK_SPEED       = 352
-AUTO_MOVE_RUN_SPEED        = 546
-AUTO_MOVE_RESYNC_DISTANCE  = 2500
-AUTO_MOVE_PIGGYBACK_ACK    = True
-AUTO_MOVE_MSG_KEYS         = list(range(0x64, 0x6E))
-AUTO_MOVE_DEFAULT_RTT      = 120
-
-GLORY_BOOST_ENABLED        = True
-GLORY_TICK_INTERVAL        = 0.05
-GLORY_ACTION_EVERY         = 0.5
-GLORY_PING_EVERY           = 0.5
-GLORY_MSG_KEYS             = list(range(0x64, 0x6E))
-
-CUSTOM_CYCLE_ENABLED       = True
-CUSTOM_CYCLE_STEPS         = [
-    ("run_1",         4.0),   # ৪.০ সেকেন্ড সোজা দৌড়াবে
-    ("crouch_walk",   0.8),   # ০.৮ সেকেন্ড বসে সামনের দিকে হাঁটবে
-    ("run_2",         0.5),   # ০.৫ সেকেন্ড আবার দৌড়াবে
-    ("jump",          0.4),   # ০.৪ সেকেন্ড লাফ দেবে
-    ("rotate_screen", 0.6),   # ০.৬ সেকেন্ড স্ক্রিন ঘোরাবে
-    ("walk",          0.8),   # ০.৮ সেকেন্ড আবার হাঁটবে
-    ("idle",          0.8),   # ০.৮ সেকেন্ড একটু থেমে থাকবে
-]
-CROUCH_WALK_SPEED          = 180
-JUMP_MOVE_SPEED            = 420
-SCREEN_ROTATE_DEG_PER_SEC  = 180.0
-CUSTOM_CYCLE_TICK_INTERVAL = 0.05
-CUSTOM_CYCLE_LOG_STEPS     = True
-
-PLAYER_STATE_MAP = {"idle": 0, "walk": 1, "run": 1, "sprint": 1, "jump": 2, "crouch": 3, "prone": 4}
-MOVE_STATE_MAP   = {"idle": 0, "walk": 1, "run": 2, "sprint": 3, "jump": 4, "crouch": 1, "prone": 1}
-
-HOMER_SKILL_ENABLED        = True
-HOMER_SKILL_ID             = 5506
-HOMER_SKILL_COOLDOWN       = 90.0
 
 TEAM_PEER_WAIT_TIMEOUT = 25.0
 TEAM_CREATE_WAIT = 1.0
@@ -1390,8 +1340,10 @@ def _extract_raw_key_iv(resp_bytes: bytes, offset: int = 0) -> Tuple[bytes, byte
 
 async def get_payload(access_token: str, open_id: str, platform: Any, version: str,
                       lang_code="en", region="BD", uid_hint: Optional[str] = None) -> Tuple[bytes, bytes]:
-    return await ff_account.get_payload(
-        access_token, open_id, platform, version, lang_code=lang_code, region=region
+    dev = _get_device_for_uid(str(uid_hint or open_id))
+    return build_login_and_data_payloads(
+        access_token, open_id, platform, version, lang_code=lang_code, region=region,
+        client_ip=dev.get("client_ip"), device_id=dev.get("unique_device_id")
     )
 
 
@@ -1590,10 +1542,11 @@ async def process_account_uid_pass(uid: str, password: str, region_override: Opt
             if not (open_id and access_token):
                 return None
 
-            # 2. MajorLogin & GetLoginData Payloads (via ff_account)
-            lang_code = REGION_LANG.get(region, "en")
-            major_payload, login_payload = await ff_account.get_payload(
-                access_token, open_id, platform, app_version, lang_code=lang_code, region=region
+            # 2. Persistent Device + MajorLogin & GetLoginData Payloads
+            dev = _get_device_for_uid(str(uid))
+            major_payload, login_payload = build_login_and_data_payloads(
+                access_token, open_id, platform, app_version, region=region,
+                client_ip=dev.get("client_ip"), device_id=dev.get("unique_device_id")
             )
             res_json = await gl_major_login(major_payload, login_url, release_v)
             if res_json == "BANNED":
@@ -2008,77 +1961,41 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
     def _prog(s: str):
         bot_state.create_progress.append(s)
         bot_state.create_meta["stage_text"] = str(s)
+        low = str(s).lower()
+        if any(k in low for k in ("generated", "active guest", "account ", "saving", "token")):
+            bot_state.create_meta["step"] = max(2, bot_state.create_meta.get("step", 2))
+        import re as _re
+        m = _re.search(r"(\d+)\s*/\s*(\d+)", str(s))
+        if m:
+            try:
+                bot_state.create_meta["done"] = min(count, int(m.group(1)))
+                bot_state.create_meta["step"] = 2
+            except Exception:
+                pass
         bot_state.log(s, "info")
 
     try:
-        _prog(f"🚀 [FF_ACCOUNT] Initializing Guest Generation ({count} bots, Region: {region})...")
+        _prog(f"🚀 [MAHIR GENERATOR] Initializing Active Guest Generation ({count} bots, Region: {region})...")
         bot_state.create_meta["step"] = 2
         bot_state.create_meta["stage_text"] = f"Generating accounts · 0 of {count}"
+        loop = asyncio.get_running_loop()
 
-        accounts = []
-        for idx in range(1, count + 1):
-            _prog(f"⌛ [Account {idx}/{count}] Creating guest account ({password_prefix}_)...")
-            acc = await ff_account.create_single_account(
-                name_prefix=f"{password_prefix}_",
-                guild_id=str(clan_id),
+        # Generate accounts via AccountGenerator in executor (Active mode: Level 2, 48 EXP)
+        accounts = await loop.run_in_executor(
+            None,
+            lambda: AccountGenerator.generate_batch(
+                count=count,
                 region=region,
+                prefix="MAHIR",
+                active_mode=True,
+                callback=_prog
             )
-            if not acc:
-                _prog(f"⚠️ [Account {idx}/{count}] Generation failed, retrying...")
-                await asyncio.sleep(1.0)
-                acc = await ff_account.create_single_account(
-                    name_prefix=f"{password_prefix}_",
-                    guild_id=str(clan_id),
-                    region=region,
-                )
-
-            if acc:
-                uid_val = str(acc.get("bot_uid") or acc.get("uid") or "")
-                acc_id_val = str(acc.get("account_id") or uid_val)
-                nick_val = str(acc.get("nickname") or acc.get("name") or f"{password_prefix}_{idx}")
-                norm_acc = {
-                    "uid": uid_val,
-                    "password": str(acc.get("password") or ""),
-                    "account_id": acc_id_val,
-                    "name": nick_val,
-                    "nickname": nick_val,
-                    "jwt_token": str(acc.get("jwt_token") or ""),
-                    "region": str(acc.get("region") or region).upper(),
-                    "level": 2,
-                    "exp": 48,
-                }
-                accounts.append(norm_acc)
-                bot_state.create_meta["done"] = len(accounts)
-                bot_state.create_meta["stage_text"] = f"Generating accounts · {len(accounts)} of {count}"
-                _prog(f"✅ [Account {idx}/{count}] Created: {nick_val} | UID: {uid_val}")
-            else:
-                _prog(f"❌ [Account {idx}/{count}] Failed after retry.")
+        )
 
         if not accounts:
             _prog("❌ Account generation failed. Please try again.")
             bot_state.create_meta["active"] = False
             return []
-
-        # Save to accounts.json
-        existing_accs = []
-        if os.path.exists(ACCOUNTS_FILE):
-            try:
-                with open(ACCOUNTS_FILE, "r", encoding="utf-8") as f:
-                    c = json.load(f)
-                    if isinstance(c, list):
-                        existing_accs = c
-            except Exception:
-                existing_accs = []
-        existing_uids = {str(x.get("uid")) for x in existing_accs}
-        for a in accounts:
-            if a["uid"] not in existing_uids:
-                existing_accs.append(a)
-                existing_uids.add(a["uid"])
-        try:
-            with open(ACCOUNTS_FILE, "w", encoding="utf-8") as f:
-                json.dump(existing_accs, f, indent=2)
-        except Exception:
-            pass
 
         bot_state.create_meta["done"] = len(accounts)
         bot_state.create_meta["step"] = 3
@@ -2091,32 +2008,84 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
                 "password": str(a["password"]),
                 "account_id": str(a.get("account_id", "")),
                 "nickname": str(a.get("name", "")),
-                "jwt_token": str(a.get("jwt_token") or ""),
-                "server_url": "",
-                "functional_addrs": "",
-                "informational_addrs": "",
-                "server_time": int(time.time()),
-                "aes_ak": "",
-                "iv_i": "",
+                "jwt_token": str(a.get("jwt_token") or a.get("token") or ""),
+                "server_url": str(a.get("server_url") or ""),
+                "functional_addrs": str(a.get("functional_addrs") or ""),
+                "informational_addrs": str(a.get("informational_addrs") or ""),
+                "server_time": int(a.get("server_time") or time.time()),
+                "aes_ak": a.get("aes_ak", ""),
+                "iv_i": a.get("iv_i", "")
             }
             for a in accounts
         ]
         gid = save_team_file(clan_id, region, team_accounts)
         _prog(f"📦 [TEAM SAVED] Created Group {gid} ({len(accounts)} bots)")
 
-        # Launch workers for each bot (br_engine will auto-login & fetch fresh keys/addrs)
+        # Pre-seed session cache with active tokens and real session keys (only when JWT exists)
+        for a in accounts:
+            uid_s = str(a["uid"])
+            tok_val = a.get("jwt_token") or a.get("token")
+            if not tok_val:
+                continue
+            ak_val = a.get("aes_ak")
+            if isinstance(ak_val, str) and ak_val:
+                try: ak_val = bytes.fromhex(ak_val)
+                except Exception: ak_val = AES_KEY
+            elif not isinstance(ak_val, (bytes, bytearray)):
+                ak_val = AES_KEY
+
+            iv_val = a.get("iv_i")
+            if isinstance(iv_val, str) and iv_val:
+                try: iv_val = bytes.fromhex(iv_val)
+                except Exception: iv_val = AES_IV
+            elif not isinstance(iv_val, (bytes, bytearray)):
+                iv_val = AES_IV
+
+            st_val = int(a.get("server_time") or time.time())
+
+            entry = {
+                "uid": uid_s,
+                "password": str(a["password"]),
+                "account_id": str(a.get("account_id") or uid_s),
+                "nickname": str(a.get("name") or a.get("nickname") or f"MAHIR_{uid_s[-4:]}"),
+                "region": region,
+                "level": int(a.get("level", 2) or 2),
+                "exp": int(a.get("exp", 48) or 48),
+                "likes": 0,
+                "token": tok_val,
+                "server_url": a.get("server_url") or "https://clientbp.ppmainecoonghj.com",
+                "functional_addrs": a.get("functional_addrs") or "202.81.106.94:39699",
+                "informational_addrs": a.get("informational_addrs") or "202.81.106.13:39801",
+                "access_token": a.get("access_token"),
+                "auth_type": "guest",
+                "auth_uid": uid_s,
+                "auth_password": str(a["password"]),
+                "release_version": "OB55",
+                "client_version": "1.132.21",
+                "aes_ak": ak_val,
+                "iv_i": iv_val,
+                "server_time": st_val,
+            }
+            _existing_c = br_engine.cache_get(uid_s) or cache_get(uid_s)
+            if not entry.get("access_token") and isinstance(_existing_c, dict) and _existing_c.get("access_token"):
+                entry["access_token"] = _existing_c["access_token"]
+            if entry.get("access_token"):
+                cache_set(uid_s, entry)
+                br_engine.cache_set(uid_s, entry)
+
+        # Launch workers for each bot
         _prog(f"⚡ Launching {len(accounts)} BR Glory bot workers into lobby...")
         for i, a in enumerate(accounts):
             uid_s = str(a["uid"])
             acc_id_s = str(a.get("account_id") or uid_s)
             bot_state.register_account(
                 uid=acc_id_s,
-                nickname=str(a.get("name") or f"MAHIR_{uid_s[-4:]}"),
+                nickname=str(a.get("name") or a.get("nickname") or f"MAHIR_{uid_s[-4:]}"),
                 region=region,
-                level=2,
-                exp=48,
+                level=int(a.get("level", 2) or 2),
+                exp=int(a.get("exp", 48) or 48),
                 likes=0,
-                token=a.get("jwt_token"),
+                token=a.get("jwt_token") or a.get("token"),
                 auth_uid=uid_s,
                 group_id=gid,
                 clan_id=str(clan_id),
@@ -2128,7 +2097,7 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
                 group_id=gid
             ))
             bot_state.account_workers[uid_s] = task
-            _prog(f"   ✓ Bot worker {i+1}/{len(accounts)} active (UID: {uid_s})")
+            _prog(f"   ✓ Bot worker {i+1}/{len(accounts)} active (UID: {a['uid']})")
             await asyncio.sleep(0.2)
 
         bot_state.create_meta["stage_text"] = f"Group ready · {len(accounts)}/{count} bots live!"
@@ -3152,7 +3121,7 @@ def create_web_app() -> aiohttp.web.Application:
 
 async def main():
     print_colored("╔══════════════════════════════════════════════════════╗", Colors.MAGENTA)
-    print_colored("║     👑  M A H I R   B R   R A N K   G L O R Y  👑        ║", Colors.MAGENTA)
+    print_colored("║     👑  J X E   B R   R A N K   G L O R Y  👑        ║", Colors.MAGENTA)
     print_colored("║      Modern Web System — Free Fire Automation        ║", Colors.CYAN)
     print_colored("╚══════════════════════════════════════════════════════╝", Colors.MAGENTA)
 
@@ -3167,11 +3136,6 @@ async def main():
     print_info(f"Guild Dashboard  : http://localhost:{WEB_PORT}/dashboard")
     print_info(f"Live Console     : http://localhost:{WEB_PORT}/index")
     print_info(f"Admin Panel      : http://localhost:{WEB_PORT}/admin-panel")
-
-    # স্টার্টআপে পুরনো token_cache.json ক্লিয়ার করা
-    _save_token_cache({})
-    br_engine._token_cache_memo = {}
-    br_engine._token_cache_memo_time = 0.0
 
     # Autoload active squad files
     existing_teams = load_all_team_files()
@@ -3225,6 +3189,12 @@ async def main():
                         "iv_i": iv_val,
                         "server_time": st_val,
                     }
+                    _existing_c = br_engine.cache_get(uid) or cache_get(uid)
+                    if not cached_entry.get("access_token") and isinstance(_existing_c, dict) and _existing_c.get("access_token"):
+                        cached_entry["access_token"] = _existing_c["access_token"]
+                    if tok_val and cached_entry.get("access_token"):
+                        cache_set(uid, cached_entry)
+                        br_engine.cache_set(uid, cached_entry)
                     bot_state.register_account(
                         uid=str(cached_entry["account_id"]),
                         nickname=cached_entry["nickname"],
