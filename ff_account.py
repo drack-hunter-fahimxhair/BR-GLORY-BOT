@@ -265,84 +265,43 @@ async def grant_token(uid, password, gop_url, app_version):
         pass
     return None
 
-async def EncRypTMajoRLoGin(open_id: str, access_token: str, version: str, lang_code: str = "en", region: str = "BD") -> bytes:
-    fields = {
-        3: datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        4: "free fire",
-        5: 1,
-        7: str(version),
-        8: "Android OS 16 / API-36 (BP2A.250605.031.A3/compiler261013194258)",
-        9: "Handheld",
-        11: "CarrierDataNetwork",
-        12: 1666,
-        13: 750,
-        14: "480",
-        15: "ARM64 FP ASIMD AES | 6374 | 8",
-        16: 11260,
-        17: "Adreno (TM) 740",
-        18: "OpenGL ES 3.2 V@0676.76.1 (GIT@bad34dcf83, I1064ae0a1f, 1764326394) (Date:11/28/25)",
-        19: "Google|961cc939-f6c6-4d17-a135-1772face7078",
-        20: "188.70.19.216",
-        21: lang_code or "en",
-        22: str(open_id),
-        23: "4",
-        24: "Handheld",
-        25: "vivo I2304",
-        26: (region or "ME").upper(),
-        29: str(access_token),
-        30: 1,
-        42: "4G",
-        57: "7428b253defc164018c604a1ebbfebdf",
-        60: 229191,
-        61: 170899,
-        62: 4497,
-        64: 171027,
-        65: 229191,
-        66: 171027,
-        67: 229191,
-        73: 1,
-        74: "/data/app/~~KEeqZAc3dsLby8ODj4Xslw==/com.dts.freefireth-OEPPcw-9OqLHqnOZuKQnDA==/lib/arm64",
-        76: 1,
-        77: "b8e0cd5e295eee42f5860d3c86e483dd|/data/app/~~KEeqZAc3dsLby8ODj4Xslw==/com.dts.freefireth-OEPPcw-9OqLHqnOZuKQnDA==/base.apk",
-        78: 3,
-        79: 2,
-        81: "64",
-        83: "2019121229",
-        85: 3,
-        86: "OpenGLES2",
-        87: 8191,
-        88: 4,
-        90: "As Sālimīyah",
-        91: {
-            9: 65
-        },
-        92: 12142,
-        93: "android",
-        94: "KqsHT0RnEYGquWKhXIpyioSXvb6KOchggQl3I7eZjfqukH7JhzbuhigWuBrOXDcEgIPEuHD+dXSXGSDRI5NWgaQ+RpMjegVbtgRbldhho2tx7xYb",
-        95: 111207,
-        96: '{"cur_rate":[90,72,60,120,144],"support_etc2":false}',
-        97: 1,
-        99: "0",
-        100: "4",
-        102: bytes.fromhex("42574213000f0a5361"),
-        103: 1,
-        104: 15556,
-        105: 1,
-        106: "https://dl.ak.freefiremobile.com/live/ABHotUpdates/|https://core-ak.freefiremobile.com/live/ABHotUpdates/|ac2c27398b1d5d95a4b6b6e04fa94066",
-        107: "1.738b29e2ac8351b8"
-    }
-
-    proto_bytes = create_proto(fields)
-    encrypted_hex = encrypt_aes(proto_bytes.hex())
-
-    return bytes.fromhex(encrypted_hex)
-
-
 async def get_payload(access_token, open_id, platform, version, lang_code="en", region="BD"):
-    enc = await EncRypTMajoRLoGin(
-        open_id, access_token, version, lang_code=lang_code, region=region
+    region = (region or "BD").upper()
+    major_login_fields = {
+        3: str(datetime.now())[:-7], 4: "free fire", 5: 1, 7: str(version),
+        8: "Android OS 11 / API-30 (RP1A.200720.011/230921V810)",
+        9: "Handheld", 10: "Grameenphone", 11: "WIFI",
+        12: 1708, 13: 750, 14: "480",
+        15: "ARM64 FP ASIMD AES | 2000 | 8",
+        16: 5767, 17: "Mali-G52 MC2",
+        18: "OpenGL ES 3.2 v1.r26p0-01eac0.f143e3f9482527bbad36b3ec27f93e59",
+        19: "Google|3f10d414-be33-4ac3-b9fc-fcbf47c183b5",
+        20: "103.200.36.134", 21: lang_code or "en", 22: str(open_id), 23: "4", 24: "Handheld",
+        25: "INFINIX MOBILITY LIMITED Infinix X6812", 26: region,
+        29: str(access_token), 30: 1, 41: "Grameenphone", 42: "WIFI",
+        57: "7428b253defc164018c604a1ebbfebdf",
+        60: 110962, 61: 80611, 62: 1051, 64: 80829,
+        65: 110962, 66: 80829, 67: 110962, 73: 2,
+        74: "/data/app/~~MxBbX9YA6AkFscre_RExgw==/com.dts.freefireth-hLOkTeh1Q46L_oLV4UXQTg==/lib/arm64",
+        76: 1,
+        77: "b8e0cd5e295eee42f5860d3c86e483dd|/data/app/~~MxBbX9YA6AkFscre_RExgw==/com.dts.freefireth-hLOkTeh1Q46L_oLV4UXQTg==/base.apk",
+        78: 3, 79: 2, 81: "64", 83: "2019121229", 85: 3,
+        86: "OpenGLES2", 87: 4095, 88: 4,
+        91: {9: 65}, 92: 10508, 93: "android",
+        94: "KqsHT76RdsVKvnpkirzc2FQs3eu0OZChfZxMTZn+Rjv06Ri2qeOQkyPcdk5JceWKmXhOFFUPuNy9S8esTr37yCT5piY32iUcehVw0bL4F4lzAmyD",
+        95: 111207,
+        96: '{"cur_rate":[60,90],"support_etc2":false}',
+        97: 1, 98: 1, 99: "4", 100: "4",
+        102: "B\\FFP[[\tf", 103: 1, 104: 28754, 105: 1,
+        106: "https://dl.ak.freefiremobile.com/live/ABHotUpdates/|https://core-ak.freefiremobile.com/live/ABHotUpdates/|a4332cb1c1a84e51dd77441e4856ed5a",
+        107: "1.477aa00e98bf924c"
+    }
+    get_login_data = dict(major_login_fields)
+    get_login_data.update({"90": "Khulna", "91": "D", "99": "0", "103": 1})
+    return (
+        bytes.fromhex(encrypt_aes(create_proto(major_login_fields).hex())),
+        bytes.fromhex(encrypt_aes(create_proto(get_login_data).hex())),
     )
-    return enc, enc
 
 async def major_login(payload, login_url, release_version):
     url = f"{login_url.rstrip('/')}/MajorLogin"
