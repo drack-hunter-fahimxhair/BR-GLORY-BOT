@@ -9,7 +9,7 @@
   "mahir": {
     "password": "8f7b208e8686c5992eaf60b7ac073bbcc9a371bc6d10e0383d4fdbd2f4e42b96",
     "is_admin": false,
-    "credits": 99999999987,
+    "credits": 99999999983,
     "guilds": [
       {
         "guild_id": "3107543364",
@@ -66,6 +66,13 @@
         "count": 4,
         "region": "BD",
         "at": 1795913067.9151943
+      },
+      {
+        "guild_id": "3107543364",
+        "clan_id": "3107543364",
+        "count": 4,
+        "region": "BD",
+        "at": 1795913855.4029906
       }
     ],
     "created": 1795903461.5093882
