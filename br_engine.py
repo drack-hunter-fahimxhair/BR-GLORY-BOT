@@ -1852,7 +1852,7 @@ BR_HEX = (
 async def start_game_battle_royale(region, client_version, writer, key, iv):
     packet = bytes.fromhex(BR_HEX)
     try:
-        proto = FYTFF_pb2.StartMatch(); proto.ParseFromString(packet)
+        proto = MAHIR_X2.StartMatch(); proto.ParseFromString(packet)
         if hasattr(proto.main, 'region_list') and len(proto.main.region_list) > 0:
             proto.main.region_list[0].region = region
             if len(proto.main.region_list) > 1: proto.main.region_list[1].region = region
@@ -4079,7 +4079,7 @@ async def process_account_token(access_token):
     except Exception as e:
         print_error(f"process_account_token: {e}"); return None
 
-async def run_account_worker(ad, label, group_id=None):
+async def run_account_worker(ad, label, group_id=None, clan_id=None):
     acc_id = str(ad['account_id'])
     info_task = None; exp_task = None; ping_task = None; cap_task = None
     if not ad.get('token'):
@@ -4095,7 +4095,8 @@ async def run_account_worker(ad, label, group_id=None):
             ad['account_id'], ad['token'], ad['server_time'],
             ad['aes_ak'], ad['iv_i'], region=reg, typ='ChaT')
 
-        if AUTO_JOIN_CLAN and CLAN_ID:
+        _target_clan = str(clan_id or CLAN_ID or "").strip()
+        if (AUTO_JOIN_CLAN or clan_id) and _target_clan:
             #  dedup: pehle se clan mein ho toh request mat bhejo
             _auid = str(ad.get('auth_uid') or acc_id)
             _done = set()
@@ -4112,7 +4113,7 @@ async def run_account_worker(ad, label, group_id=None):
                 for _ct in range(2):
                     try:
                         await asyncio.sleep(1.0 if _ct == 0 else 15.0)
-                        _okj, _errj = await join_clan(ad['token'], CLAN_ID)
+                        _okj, _errj = await join_clan(ad['token'], _target_clan)
                         if _okj: break
                         if "ALREADY_IN" in str(_errj).upper():
                             print_info(f"[CLAN] {_auid} already in a clan - done")
@@ -4190,10 +4191,6 @@ async def run_account_worker(ad, label, group_id=None):
                 except Exception: pass
 
 async def account_loop_guest(uid, password, region_override=None, clan_override=None, group_id=None):
-    global CLAN_ID, AUTO_JOIN_CLAN
-    if clan_override:
-        CLAN_ID = str(clan_override)
-        AUTO_JOIN_CLAN = True
     while True:
         try:
             print_info(f"[LOGIN] Guest {uid}...")
@@ -4223,7 +4220,7 @@ async def account_loop_guest(uid, password, region_override=None, clan_override=
                     token=ad.get('token'),
                     auth_uid=str(uid),
                 )
-            await run_account_worker(ad, uid, group_id=group_id)
+            await run_account_worker(ad, uid, group_id=group_id, clan_id=clan_override)
             print_warning(f"Session end {uid}, reconnect 3s")
             await asyncio.sleep(3)
         except asyncio.CancelledError:

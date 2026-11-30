@@ -1942,8 +1942,12 @@ async def account_loop_guest(uid: str, password: str, region_override: Optional[
 
 # ==================== FOUR-ACCOUNT SQUAD CREATION ====================
 async def create_four_accounts(region: str, clan_id: str, count: int = 4, password_prefix: str = "MAHIR", owner_username: Optional[str] = None):
+    CREATE_TIMEOUT_SEC = 600.0  # ১০ মিনিট (৬০০ সেকেন্ড)
     bot_state.creating = True
     bot_state.create_progress = []
+    started_at = time.time()
+    deadline = time.monotonic() + CREATE_TIMEOUT_SEC
+
     bot_state.create_meta = {
         "active": True,
         "step": 1,
@@ -1951,7 +1955,7 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
         "total": count,
         "region": region,
         "clan_id": str(clan_id),
-        "started_at": time.time(),
+        "started_at": started_at,
         "stage_text": f"Connecting to {region} guest service...",
     }
 
@@ -1961,8 +1965,7 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
         low = str(s).lower()
         if any(k in low for k in ("generated", "active guest", "account ", "saving", "token")):
             bot_state.create_meta["step"] = max(2, bot_state.create_meta.get("step", 2))
-        import re as _re
-        m = _re.search(r"(\d+)\s*/\s*(\d+)", str(s))
+        m = re.search(r"(\d+)\s*/\s*(\d+)", str(s))
         if m:
             try:
                 bot_state.create_meta["done"] = min(count, int(m.group(1)))
@@ -1972,31 +1975,43 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
         bot_state.log(s, "info")
 
     try:
-        _prog(f"🚀 [FF_ACCOUNT] Initializing Guest Generation ({count} bots, Region: {region})...")
+        _prog(f"🚀 [FF_ACCOUNT] Initializing Guest Generation ({count} bots, Region: {region}, Max: 10m)...")
         bot_state.create_meta["step"] = 2
         bot_state.create_meta["stage_text"] = f"Generating accounts · 0 of {count}"
 
         accounts = []
-        for idx in range(1, count + 1):
-            _prog(f"⌛ [Account {idx}/{count}] Creating guest account ({password_prefix}_)...")
-            acc = await ff_account.create_single_account(
-                name_prefix=f"{password_prefix}_",
-                guild_id=str(clan_id),
-                region=region,
-            )
-            if not acc:
-                _prog(f"⚠️ [Account {idx}/{count}] Generation failed, retrying...")
-                await asyncio.sleep(1.0)
-                acc = await ff_account.create_single_account(
-                    name_prefix=f"{password_prefix}_",
-                    guild_id=str(clan_id),
-                    region=region,
+        attempt = 0
+
+        while len(accounts) < count:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                _prog(f"⏱️ 10-minute timeout reached ({len(accounts)}/{count} bots created). Closing & stopping retries.")
+                break
+
+            attempt += 1
+            cur_idx = len(accounts) + 1
+            _prog(f"⌛ [Bot {cur_idx}/{count}] Attempt #{attempt} ({int(remaining)}s left)...")
+
+            try:
+                acc = await asyncio.wait_for(
+                    ff_account.create_single_account(
+                        name_prefix=f"{password_prefix}_",
+                        guild_id=str(clan_id),
+                        region=region,
+                    ),
+                    timeout=remaining,
                 )
+            except asyncio.TimeoutError:
+                _prog(f"⏱️ 10-minute timeout reached during Bot {cur_idx}/{count}. Closing & stopping retries.")
+                break
+            except Exception as exc:
+                _prog(f"⚠️ [Bot {cur_idx}/{count}] Error: {exc}")
+                acc = None
 
             if acc:
                 uid_val = str(acc.get("bot_uid") or acc.get("uid") or "")
                 acc_id_val = str(acc.get("account_id") or uid_val)
-                nick_val = str(acc.get("nickname") or acc.get("name") or f"{password_prefix}_{idx}")
+                nick_val = str(acc.get("nickname") or acc.get("name") or f"{password_prefix}_{cur_idx}")
                 norm_acc = {
                     "uid": uid_val,
                     "password": str(acc.get("password") or ""),
@@ -2004,19 +2019,43 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
                     "name": nick_val,
                     "nickname": nick_val,
                     "jwt_token": str(acc.get("jwt_token") or ""),
+                    "access_token": str(acc.get("access_token") or ""),
+                    "server_url": str(acc.get("server_url") or ""),
+                    "functional_addrs": str(acc.get("functional_addrs") or ""),
+                    "informational_addrs": str(acc.get("informational_addrs") or ""),
+                    "server_time": int(acc.get("server_time") or time.time()),
+                    "aes_ak": acc.get("aes_ak", ""),
+                    "iv_i": acc.get("iv_i", ""),
                     "region": str(acc.get("region") or region).upper(),
-                    "level": 2,
-                    "exp": 48,
+                    "level": int(acc.get("level", 2) or 2),
+                    "exp": int(acc.get("exp", 48) or 48),
                 }
                 accounts.append(norm_acc)
                 bot_state.create_meta["done"] = len(accounts)
                 bot_state.create_meta["stage_text"] = f"Generating accounts · {len(accounts)} of {count}"
-                _prog(f"✅ [Account {idx}/{count}] Created: {nick_val} | UID: {uid_val}")
+                _prog(f"✅ [Bot {len(accounts)}/{count}] Created (Bio+Homer+HeadPic): {nick_val} | UID: {uid_val}")
             else:
-                _prog(f"❌ [Account {idx}/{count}] Failed after retry.")
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    _prog(f"⏱️ 10-minute timeout reached ({len(accounts)}/{count} bots created). Closing & stopping.")
+                    break
+                _prog(f"⚠️ [Bot {cur_idx}/{count}] Failed, retrying in 2s...")
+                await asyncio.sleep(min(2.0, remaining))
+
+        # ১০ মিনিট পর কম তৈরি হলে বাকি ক্রেডিট রিফান্ড (যদি user ক্রেডিট দিয়ে থাকে)
+        if owner_username and len(accounts) < count:
+            refund = count - len(accounts)
+            try:
+                users = load_users()
+                if owner_username in users:
+                    users[owner_username]["credits"] = users[owner_username].get("credits", 0) + refund
+                    save_users(users)
+                    _prog(f"💳 Refunded {refund} unused credit(s) to {owner_username}")
+            except Exception:
+                pass
 
         if not accounts:
-            _prog("❌ Account generation failed. Please try again.")
+            _prog("❌ No accounts created within time limit. Closed.")
             bot_state.create_meta["active"] = False
             return []
 
@@ -2045,7 +2084,6 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
         bot_state.create_meta["step"] = 3
         bot_state.create_meta["stage_text"] = f"Preparing group for clan {clan_id}..."
 
-        # Save to team file
         team_accounts = [
             {
                 "uid": str(a["uid"]),
@@ -2053,6 +2091,7 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
                 "account_id": str(a.get("account_id", "")),
                 "nickname": str(a.get("name", "")),
                 "jwt_token": str(a.get("jwt_token") or a.get("token") or ""),
+                "access_token": str(a.get("access_token") or ""),
                 "server_url": str(a.get("server_url") or ""),
                 "functional_addrs": str(a.get("functional_addrs") or ""),
                 "informational_addrs": str(a.get("informational_addrs") or ""),
@@ -2065,7 +2104,6 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
         gid = save_team_file(clan_id, region, team_accounts)
         _prog(f"📦 [TEAM SAVED] Created Group {gid} ({len(accounts)} bots)")
 
-        # Pre-seed session cache with active tokens and real session keys (only when JWT exists)
         for a in accounts:
             uid_s = str(a["uid"])
             tok_val = a.get("jwt_token") or a.get("token")
@@ -2117,7 +2155,6 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
                 cache_set(uid_s, entry)
                 br_engine.cache_set(uid_s, entry)
 
-        # Launch workers for each bot
         _prog(f"⚡ Launching {len(accounts)} BR Glory bot workers into lobby...")
         for i, a in enumerate(accounts):
             uid_s = str(a["uid"])
@@ -2145,7 +2182,7 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
             await asyncio.sleep(0.2)
 
         bot_state.create_meta["stage_text"] = f"Group ready · {len(accounts)}/{count} bots live!"
-        _prog(f"🎉 All {len(accounts)} MAHIR BR Rank Glory bots active & matchmaking!")
+        _prog(f"🎉 {len(accounts)}/{count} MAHIR BR Rank Glory bots active & matchmaking!")
         return accounts
 
     except Exception as e:
@@ -2254,7 +2291,7 @@ async def api_stats(request):
         "creating": bot_state.creating,
         "create_meta": bot_state.create_meta,
         "create_progress": bot_state.create_progress[-30:],
-        "team_size": sum(len(ts["peers"]) for ts in _team_states.values()),
+        "team_size": sum(len(ts["peers"]) for ts in br_engine._team_states.values()),
         "max_concurrent_matches": br_engine.MAX_CONCURRENT_MATCHES,
         "clans": clan_summaries,
     }
@@ -2271,7 +2308,7 @@ async def api_state(request):
         "create_meta": bot_state.create_meta,
         "create_progress": bot_state.create_progress[-40:],
         "accounts": list(bot_state.accounts.values()),
-        "team_groups": list(_team_states.keys()),
+        "team_groups": list(br_engine._team_states.keys()),
     }
     return aiohttp.web.json_response(data)
 
@@ -2393,7 +2430,7 @@ async def api_account_restart(request):
         clan = None
         gid = "default"
         launch_uid = alt_auth
-        for a in load_accounts():
+        for a in br_engine.load_accounts():
             if str(a.get("uid")) in (uid, alt_auth) or str(a.get("account_id")) in (uid, resolved_key):
                 pwd = a.get("password", "")
                 launch_uid = str(a.get("uid") or launch_uid)
@@ -2513,10 +2550,12 @@ async def api_start_guild(request):
         return aiohttp.web.json_response({"ok": False, "error": "Not logged in"})
     body = await request.json()
     guild_id = str(body.get("clan_id") or body.get("guild_id", "")).strip()
-    count = int(body.get("count", 4))
+    count = max(1, min(4, int(body.get("count", 4))))
     region = str(body.get("region", "BD")).upper()
     if not guild_id:
         return aiohttp.web.json_response({"ok": False, "error": "Guild / Clan ID is required"})
+    if bot_state.creating:
+        return aiohttp.web.json_response({"ok": False, "error": "Creation already in progress, please wait"})
     users = load_users()
     u = users.get(s["username"])
     if not u or u.get("credits", 0) < count:
@@ -2677,6 +2716,7 @@ async def api_team_delete(request):
                 os.remove(path)
             except Exception:
                 pass
+    br_engine._team_states.pop(gid, None)
     return aiohttp.web.json_response({"ok": True})
 
 
