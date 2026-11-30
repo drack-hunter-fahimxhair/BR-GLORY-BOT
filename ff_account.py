@@ -556,15 +556,15 @@ async def equip_homer_async(
     base_url = server_url.rstrip("/")
     host = base_url.replace("https://", "").replace("http://", "").split("/")[0]
     headers = {
-        "User-Agent": "UnityPlayer/2018.4.12f1",
-        "Connection": "Keep-Alive",
+        "Accept": "*/*",
+        "Authorization": f"Bearer {jwt_token}",
         "Content-Type": "application/x-www-form-urlencoded",
-        "Authorization": f"Bearer {jwt_token.strip()}",
-        "Host": host,
         "ReleaseVersion": str(release_ver or "OB55"),
+        "Host": host,
+        "User-Agent": "UnityPlayer/2018.4.12f1",
         "X-GA": "v1 1",
         "X-GA-SV": str(int(time.time())),
-        "Accept": "*/*",
+        "X-Unity-Version": "2018.4.12f1",
     }
     ssl_ctx = ssl.create_default_context()
     ssl_ctx.check_hostname = False
@@ -574,26 +574,34 @@ async def equip_homer_async(
         try:
             for g in [1, 2, 3, 4, 7, 8, 9, 10]:
                 payload = bytes.fromhex(encrypt_aes(create_proto({1: g}).hex()))
-                await session.post(f"{base_url}/GiveAccountNewbieRoles", headers=headers, data=payload, ssl=ssl_ctx)
-                await asyncio.sleep(0.05)
+                async with session.post(
+                    f"{base_url}/GiveAccountNewbieRoles", headers=headers, data=payload, ssl=ssl_ctx
+                ) as r_role:
+                    await r_role.read()
+                    if r_role.status != 200:
+                        print(f"[-] [HOMER] Role {g} -> HTTP {r_role.status}")
+                await asyncio.sleep(0.08)
 
             all_ok = True
             for pid in (1, 50):
                 wire = build_homer_wire(preset_id=pid, name=preset_name)
                 payload = bytes.fromhex(encrypt_aes(wire.hex()))
-                async with session.post(f"{base_url}/SelectPresetLoadout", headers=headers, data=payload, ssl=ssl_ctx) as resp:
+                async with session.post(
+                    f"{base_url}/SelectPresetLoadout", headers=headers, data=payload, ssl=ssl_ctx
+                ) as resp:
+                    await resp.read()
+                    print(f"[HOMER] Preset {pid} -> HTTP {resp.status}")
                     if resp.status != 200:
                         all_ok = False
-                await asyncio.sleep(0.1)
-            print(f"[EQUIP] Homer equipped (ok={all_ok})")
+                await asyncio.sleep(0.15)
             return all_ok
         except Exception as e:
-            print(f"[-] [EQUIP] Homer failed: {e}")
+            print(f"[-] [HOMER] equip failed: {e}")
             return False
 
 
 async def send_debug_request_async(
-    http_client,
+    session,
     url: str,
     host_domain: str,
     jwt_token: str,
@@ -604,23 +612,26 @@ async def send_debug_request_async(
 ) -> bool:
     headers = {
         "Accept": "*/*",
-        "Accept-Encoding": "deflate, gzip",
-        "Authorization": f"Bearer {jwt_token.strip()}",
+        "Authorization": f"Bearer {jwt_token}",
         "Content-Type": "application/x-www-form-urlencoded",
         "Host": host_domain,
         "ReleaseVersion": str(release_ver or "OB55"),
-        "User-Agent": "UnityPlayer/2018.4.12f1 (UnityWebRequest/1.0, libcurl/8.5.0-DEV)",
+        "User-Agent": "UnityPlayer/2018.4.12f1",
         "X-GA": "v1 1",
         "X-GA-SV": str(int(time.time())),
         "X-Unity-Version": "2018.4.12f1",
     }
+    ssl_ctx = ssl.create_default_context()
+    ssl_ctx.check_hostname = False
+    ssl_ctx.verify_mode = ssl.CERT_NONE
     try:
         body_bytes = bytes.fromhex(hex_body.replace(" ", ""))
-        response = await http_client.post(url, headers=headers, content=body_bytes)
-        ok = 200 <= response.status_code < 300
-        if not hide_response:
-            print(f"[EQUIP] '{step_name}' OK (Status: {response.status_code})")
-        return ok
+        async with session.post(url, headers=headers, data=body_bytes, ssl=ssl_ctx) as response:
+            await response.read()
+            ok = 200 <= response.status < 300
+            if not hide_response:
+                print(f"[EQUIP] '{step_name}' -> HTTP {response.status}")
+            return ok
     except Exception as e:
         print(f"[-] [EQUIP] '{step_name}' failed: {e}")
         return False
@@ -630,9 +641,9 @@ async def run_equip_workflow(
     jwt_token: str,
     server_url: str = "https://clientbp.ppmainecoonghj.com",
     release_ver: str = "OB55",
-    include_preset_loadout: bool = False,
+    include_preset_loadout: bool = True,
 ) -> bool:
-    """Rewards claim + HeadPic / Emote / Banner equip (main.py এর মতো)."""
+    """Rewards claim + HeadPic / Emote / Banner equip (same aiohttp + Bearer jwt_token as change_bio)."""
     if not jwt_token:
         return False
 
@@ -659,11 +670,11 @@ async def run_equip_workflow(
     ])
 
     headpic_ok = False
-    async with httpx.AsyncClient(verify=False, timeout=10.0) as http_client:
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as session:
         for step_name, hex_body, hide in tasks:
             target_url = f"{base_url}/{step_name}"
             ok = await send_debug_request_async(
-                http_client, target_url, host_domain, jwt_token, hex_body,
+                session, target_url, host_domain, jwt_token, hex_body,
                 step_name, release_ver=release_ver, hide_response=hide,
             )
             if step_name == "ChooseHeadPic":
@@ -862,34 +873,35 @@ async def create_single_account(name_prefix, custom_bio=None, guild_id="", regio
             acc_id_raw = _gd(1)
 
         rel_ver = release_v or "OB55"
+        aes_ak_hex, iv_i_hex = _extract_key_iv(res_json)
+        server_time = _gd(21) or int(time.time())
+
+        # ০) GetLoginData (সার্ভারে অ্যাকাউন্ট ইনভেন্টরি/প্রিসেট ইনিশিয়ালাইজ করার জন্য জরুরি)
+        ld = await get_login_data(login_payload, jwt_token, server_url, rel_ver)
+        func_addrs = _gf_field(ld, 14, "")
+        info_addrs = _gf_field(ld, 32, "")
+        level = int(_gf_field(ld, 6, 2) or 2)
+        exp = int(_gf_field(ld, 7, 48) or 48)
 
         # ১) Bio change
         bio_to_set = custom_bio if custom_bio else DEFAULT_BIO
         await asyncio.sleep(0.5)
         await change_bio(jwt_token, bio_to_set, server_url)
 
-        # ২) Homer equip
-        await asyncio.sleep(0.5)
-        homer_ok = await equip_homer_async(jwt_token, server_url, rel_ver)
-
-        # ৩) HeadPic + Banner/Emote/Rewards equip (SelectPresetLoadout বাদ দিয়ে যাতে Homer না হারায়)
+        # ২) Rewards + HeadPic + Banner/Emote + Initial Loadout (main.py এর মতো আগে চলবে)
         await asyncio.sleep(0.5)
         headpic_ok = await run_equip_workflow(
-            jwt_token, server_url, rel_ver, include_preset_loadout=False
+            jwt_token, server_url, rel_ver, include_preset_loadout=True
         )
+
+        # ৩) Homer + Skills equip (run_equip_workflow এর পরে চলবে যাতে Preset 1 ও 50 Homer এ সেট থাকে)
+        await asyncio.sleep(1.0)
+        homer_ok = await equip_homer_async(jwt_token, server_url, rel_ver)
 
         # ৪) Guild join (যদি দেওয়া থাকে)
         if guild_id:
             await asyncio.sleep(1.0)
             await join_clan(jwt_token, guild_id, server_url=server_url)
-
-        aes_ak_hex, iv_i_hex = _extract_key_iv(res_json)
-        server_time = _gd(21) or int(time.time())
-        ld = await get_login_data(login_payload, jwt_token, server_url, rel_ver)
-        func_addrs = _gf_field(ld, 14, "")
-        info_addrs = _gf_field(ld, 32, "")
-        level = int(_gf_field(ld, 6, 2) or 2)
-        exp = int(_gf_field(ld, 7, 48) or 48)
 
         return {
             "account_id": acc_id_raw,
